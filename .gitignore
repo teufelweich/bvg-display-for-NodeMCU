@@ -1,3 +1,5 @@
 config.h
 Build/
+.pio/
+esp8266/board/secrets.h
 .vscode/
