@@ -25,7 +25,10 @@ struct Mock {
       assert((i-120)*(i-120)+(j-120)*(j-120)<=(h==1?118*118:109*109));
     x=a;y=b;w=c;
   }
-  void pushColors(uint16_t *p,int n,bool){memcpy(&image[y++][x],p,n*2);}
+  void pushColors(uint16_t *p,int n,bool){
+    assert(w>0 && n%w==0);
+    for (int i=0;i<n;i+=w) memcpy(&image[y++][x],p+i,w*2);
+  }
   void drawSmoothArc(int,int,int r,int ir,int start,int end,int ink,int,bool){
     assert(start!=end);
     for(int j=0;j<240;j++)for(int i=0;i<240;i++){
@@ -41,7 +44,18 @@ struct Mock {
 } lcd;
 #include "../esp8266/board/ui.h"
 int main(int argc,char **){
-  for(int s=0;s<=600;++s) assert(fabs(arcs::span(s)-176.0*s/600)<0.0001);
+  Selection custom;
+  custom.green=9;
+  custom.apply(1);
+  for(int row:{0,1}) {
+    int threshold=row?540:360;
+    for(int s=0;s<=threshold;++s)
+      assert(fabs(arcs::span(s,row)-176.0*s/threshold)<0.0001);
+    assert(arcs::span(threshold+1,row)==176);
+    assert(arcs::span(threshold-1,row)<176);
+    assert(colour(threshold,false,curves[row])==0x07e0);
+  }
+  Selection{}.apply(1);
   assert(arcs::span(-1)==0 && arcs::span(720)==176);
   for(int row:{0,1}) {
     int y=row?234:6;
@@ -81,12 +95,29 @@ int main(int argc,char **){
   assert(lcd.image[6][120]==0x07e0 && lcd.image[234][120]==0xffe0);
   assert(lcd.image[63][219]==arcs::track);
   assert(!arcs::animate(start+780));
-  assert(lcd.image[63][219]==0x07e0 && lcd.image[177][219]==arcs::track);
+  assert(lcd.image[63][219]==0x07e0 && lcd.image[177][219]==0xffe0);
   loadDemo(board,now);
   for (auto &row:board.rows) for (auto &bus:row)
     if (bus.at) assert(!bus.delay && !bus.cancelled);
   frame();
+  assert(clockPulse(0) && lcd.image[208][120]==0xE73C);
+  assert(!clockPulse(499));
+  assert(clockPulse(500) && lcd.image[208][120]==0);
+  assert(clockPulse(1000) && lcd.image[216][120]==0xE73C);
   weather::current={weather::Partial,14,now};
+  for (bool live:{false,true}) {
+    board.rows[0][0].live=board.rows[0][1].live=live;
+    render(now,"Demo");
+    for (int col:{0,1}) {
+      uint16_t ink=colour(int(board.rows[0][col].at-now),false,curves[0]);
+      if (!live) ink=blend(0xffff,ink,9);
+      bool found=false;
+      for (int y=col?61:43;y<83;++y)
+        for (int x=44+80*col;x<116+80*col;++x)
+          if (lcd.image[y][x]==ink) found=true;
+      assert(found);
+    }
+  }
   render(now,"Demo");
   if (argc>1) {
     render(now+92,"Demo");

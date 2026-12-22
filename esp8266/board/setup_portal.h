@@ -37,14 +37,14 @@ static void checkConnection(uint32_t ms) {
   if (status!=lastStatus || (!connected && ms-lastReport>=5000)) {
     lastStatus=status;
     lastReport=ms;
-    Serial.printf("[%lu ms] WiFi status=%d mode=%d channel=%d associated=%d dhcpTimeout=%d reason=%d IP=%s\n",
+    Serial.printf_P(PSTR("[%lu ms] WiFi status=%d mode=%d channel=%d associated=%d dhcpTimeout=%d reason=%d IP=%s\n"),
       (unsigned long)ms,status,WiFi.getMode(),WiFi.channel(),waitingForIP,dhcpFailed,reason,
       WiFi.localIP().toString().c_str());
   }
   if (connected && !wasOnline) {
     // Start SNTP only once DHCP has supplied a route and DNS servers.
     configTime(TZ_Europe_Berlin,"162.159.200.1","162.159.200.123","time.cloudflare.com");
-    Serial.printf("WiFi connected, channel=%d AP clients=%d, NTP requested\n",
+    Serial.printf_P(PSTR("WiFi connected, channel=%d AP clients=%d, NTP requested\n"),
                   WiFi.channel(),WiFi.softAPgetStationNum());
   }
   // Retry DHCP once, then renew the station association without stopping the setup AP.
@@ -52,7 +52,7 @@ static void checkConnection(uint32_t ms) {
       ms-dhcpSince>=30000UL) {
     dhcpSince=ms;
     bool started=WiFi.reconnect();
-    Serial.printf("[%lu ms] No lease, WiFi reconnect=%d\n",(unsigned long)ms,started);
+    Serial.printf_P(PSTR("[%lu ms] No lease, WiFi reconnect=%d\n"),(unsigned long)ms,started);
   } else if (!connected && waitingForIP && !joinAt && !dhcpRetries &&
              ms-dhcpSince>=15000UL) {
     ++dhcpRetries;
@@ -60,10 +60,10 @@ static void checkConnection(uint32_t ms) {
     dhcpFailed=false;
     bool stopped=wifi_station_dhcpc_stop();
     bool started=wifi_station_dhcpc_start();
-    Serial.printf("[%lu ms] DHCP retry, stop=%d start=%d\n",
+    Serial.printf_P(PSTR("[%lu ms] DHCP retry, stop=%d start=%d\n"),
       (unsigned long)ms,stopped,started);
   }
-  if (clockReady() && !hadTime) Serial.println("NTP synchronized");
+  if (clockReady() && !hadTime) Serial.println(F("NTP synchronized"));
   hadTime=clockReady();
   wasOnline=connected;
 }
@@ -73,24 +73,24 @@ static void load() {
     waitingForIP=true; dhcpFailed=false; reason=0;
     dhcpRetries=0;
     dhcpSince=millis();
-    Serial.printf("[%lu ms] WiFi associated, channel=%u, waiting for DHCP\n",
+    Serial.printf_P(PSTR("[%lu ms] WiFi associated, channel=%u, waiting for DHCP\n"),
                   (unsigned long)millis(),event.channel);
   });
   gotIP=WiFi.onStationModeGotIP([](const WiFiEventStationModeGotIP &event){
     waitingForIP=dhcpFailed=false;
     dhcpRetries=0;
-    Serial.printf("[%lu ms] DHCP assigned IP=%s mask=%s gateway=%s DNS=%s\n",
+    Serial.printf_P(PSTR("[%lu ms] DHCP assigned IP=%s mask=%s gateway=%s DNS=%s\n"),
       (unsigned long)millis(),event.ip.toString().c_str(),event.mask.toString().c_str(),
       event.gw.toString().c_str(),WiFi.dnsIP().toString().c_str());
   });
   disconnected=WiFi.onStationModeDisconnected([](const WiFiEventStationModeDisconnected &event){
     waitingForIP=false;
     reason=int(event.reason);
-    Serial.printf("[%lu ms] WiFi disconnected, SDK reason=%d\n",(unsigned long)millis(),reason);
+    Serial.printf_P(PSTR("[%lu ms] WiFi disconnected, SDK reason=%d\n"),(unsigned long)millis(),reason);
   });
   dhcpTimeout=WiFi.onStationModeDHCPTimeout([](){
     dhcpFailed=true;
-    Serial.println("DHCP timeout");
+    Serial.println(F("DHCP timeout"));
   });
   EEPROM.begin(sizeof(Settings));
   EEPROM.get(0,config);
@@ -104,7 +104,7 @@ static void load() {
 }
 static void setupScreen() {
 #ifdef HEADLESS_BOARD
-  if (!linked) Serial.printf("Temporary setup WiFi: %s\nTemporary setup password: %s\n",setupName,setupKey);
+  if (!linked) Serial.printf_P(PSTR("Temporary setup WiFi: %s\nTemporary setup password: %s\n"),setupName,setupKey);
 #else
   // 29 modules plus a four-module quiet zone at four pixels per module.
   char payload[64];
@@ -131,11 +131,12 @@ static void setupScreen() {
 static void error(const char *message) { web.send(400,"text/plain; charset=utf-8",message); }
 static void reply(JsonDocument &doc) {
   String result;
+  result.reserve(measureJson(doc));
   serializeJson(doc,result);
   web.send(200,"application/json",result);
 }
 static void status() {
-  DynamicJsonDocument doc(2048);
+  DynamicJsonDocument doc(saved?2048:384);
   doc["ready"]=online();
   doc["clock"]=clockReady();
   doc["reason"]=online() || joinAt?0:reason;
@@ -203,6 +204,7 @@ static void search(bool stops) {
     String q=web.arg("q");
     if (q.length()<2 || q.length()>130) return error("Bitte einen Haltestellennamen eingeben.");
     path="/locations?results=10&addresses=false&poi=false&pretty=false&query=";
+    path.reserve(path.length()+3*q.length());
     const char hex[]="0123456789ABCDEF";
     for(unsigned i=0;i<q.length();++i) {
       uint8_t c=q[i];
@@ -280,7 +282,7 @@ static void begin() {
   snprintf(setupName,sizeof(setupName),"OPNV-%06X",ESP.getChipId());
   const char alphabet[]="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   for(int i=0;i<12;++i) setupKey[i]=alphabet[ESP.random()&31];
-  if (!WiFi.softAP(setupName,setupKey,1,false,1)) { Serial.println("AP failed"); return; }
+  if (!WiFi.softAP(setupName,setupKey,1,false,1)) { Serial.println(F("AP failed")); return; }
   linked=false;
   setupScreen();
   if (mdns) MDNS.end();
@@ -292,7 +294,7 @@ static void begin() {
   web.begin();
   active=true;
   lastUse=millis();
-  Serial.printf("Setup AP ready: bvg-display.local / 192.168.4.1 mDNS=%d heap=%u\n",mdns,ESP.getFreeHeap());
+  Serial.printf_P(PSTR("Setup AP ready: bvg-display.local / 192.168.4.1 mDNS=%d heap=%u\n"),mdns,ESP.getFreeHeap());
 }
 static bool service() {
   static uint32_t down=0;
@@ -338,7 +340,7 @@ static bool service() {
     WiFi.disconnect(false,false);
     WiFi.setAutoReconnect(true);
     WiFi.begin(config.ssid,config.password);
-    Serial.println("WiFi join started");
+    Serial.println(F("WiFi join started"));
   }
   if (ms-lastUse>900000) {
     if (saved) ESP.restart();

@@ -39,16 +39,16 @@ void setup() {
   // Keep the receiver awake for group traffic and avoid HT interoperability issues.
   bool awake=WiFi.setSleepMode(WIFI_NONE_SLEEP);
   bool legacy=WiFi.setPhyMode(WIFI_PHY_MODE_11G);
-  Serial.printf("WiFi SDK=%s awake=%d 11g=%d\n",ESP.getSdkVersion(),awake,legacy);
+  Serial.printf_P(PSTR("WiFi SDK=%s awake=%d 11g=%d\n"),ESP.getSdkVersion(),awake,legacy);
   pinMode(0,INPUT_PULLUP);
   portal::load();
 #ifndef HEADLESS_BOARD
   if (!schedule_recurrent_function_us(blinkDuringPoll,20000))
-    Serial.println("Clock using loop only");
+    Serial.println(F("Clock using loop only"));
 #endif
   WiFi.setAutoReconnect(portal::saved);
   if (portal::saved) {
-    Serial.printf("Starting saved WiFi connection, begin status=%d\n",
+    Serial.printf_P(PSTR("Starting saved WiFi connection, begin status=%d\n"),
                   WiFi.begin(portal::config.ssid,portal::config.password));
   }
   else {
@@ -78,35 +78,42 @@ void loop() {
   if (!board.any) loadDemo(board,start);
   weather::current={weather::Partial,14,now};
   render(now,"Demo");
-  if (tick%5==0) Serial.printf("OPNV mock uptime=%lu s heap=%u\n",
+  if (tick%5==0) Serial.printf_P(PSTR("OPNV mock uptime=%lu s heap=%u\n"),
                               (unsigned long)tick,ESP.getFreeHeap());
 #else
   time_t now=time(nullptr);
   if (now<1700000000) now=0;
   bool online=WiFi.isConnected();
-  // The SDK handles link reconnection. Calling reconnect while DHCP is
-  // pending drops the association and restarts address negotiation.
   bool shared=*selections[0].line && *selections[1].line &&
               !strcmp(selections[0].stop,selections[1].stop);
   const char *state=!online?"WLAN aus":!now?"NTP":polls[0].provider?"VBB":"BVG";
   int pending=-1;
-  for (int i=0;i<(shared?1:2);++i) {
-    auto &p=polls[i];
-    if (online && now) {
-      if (!p.received) state=p.failures?"API Fehler":"Laden";
-      else if (p.failures || millis()-p.success>150000) state="Alt";
-      if (pending<0 && int32_t(millis()-p.due)>=0) pending=i;
+  const uint32_t ms=millis();
+  if (online && now) {
+    bool loading=false,failed=false,stale=false;
+    for (int i=0;i<(shared?1:2);++i) {
+      const auto &p=polls[i];
+      loading |= !p.received;
+      failed |= !p.received && p.failures;
+      stale |= p.received && (p.failures || ms-p.success>150000);
+      // Serve the most overdue row first, including across millis() wrap.
+      if (int32_t(ms-p.due)>=0 && (pending<0 || ms-p.due>ms-polls[pending].due))
+        pending=i;
     }
+    if (failed) state="API Fehler";
+    else if (loading) state="Laden";
+    else if (stale) state="Alt";
   }
 #ifndef HEADLESS_BOARD
   render(now,state);
 #endif
   static const char *lastState=nullptr;
   if (lastState!=state || tick%30==0) {
-    Serial.printf("Live %lu s: %s, heap=%u\n",(unsigned long)tick,state,ESP.getFreeHeap());
+    Serial.printf_P(PSTR("Live %lu s: %s, heap=%u\n"),(unsigned long)tick,state,ESP.getFreeHeap());
     lastState=state;
   }
-  if (online && now && digitalRead(0)==HIGH && !arcs::animate(millis())) {
+  if (online && now && (pending>=0 || int32_t(ms-weather::due)>=0) &&
+      digitalRead(0)==HIGH && !arcs::animate(millis())) {
 #ifndef HEADLESS_BOARD
     pollBlinks=0;
     uint32_t started=millis();
@@ -117,7 +124,7 @@ void loop() {
 #ifndef HEADLESS_BOARD
     polling=false;
     if (millis()-started>=500)
-      Serial.printf("Poll %lu ms, colon toggles=%u\n",(unsigned long)(millis()-started),pollBlinks);
+      Serial.printf_P(PSTR("Poll %lu ms, colon toggles=%u\n"),(unsigned long)(millis()-started),pollBlinks);
 #endif
   }
 #endif

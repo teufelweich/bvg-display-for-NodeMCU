@@ -9,7 +9,7 @@ constexpr float radians=3.14159265f/180;
 static_assert(gap>0 && gap<180 && gap%2==0,"Invalid arc settings");
 
 inline float span(int seconds,int row=0) {
-  int duration=arcSeconds[row];
+  int duration=arcSeconds(row);
   return 2.0f*half*(seconds<=0?0.0f:seconds>=duration?1.0f:float(seconds)/duration);
 }
 
@@ -88,7 +88,7 @@ static void paint(int row,int value,uint16_t ink) {
 }
 
 static void update(int row,int seconds) {
-  paint(row,max(0,min(seconds,arcSeconds[row])),seconds>0?colour(seconds,false,curves[row]):grey);
+  paint(row,max(0,min(seconds,arcSeconds(row))),seconds>0?colour(seconds,false,curves[row]):grey);
 }
 
 constexpr uint32_t refillMs=780;
@@ -110,7 +110,7 @@ static void departure(int row,time_t now,time_t at,uint32_t ms) {
   if (!rollover) { update(row,seconds); return; }
   update(row,0);
   r.start=r.lastFrame=ms;
-  r.target=min(arcSeconds[row],seconds);
+  r.target=min(arcSeconds(row),seconds);
   r.ink=colour(seconds,false,curves[row]);
 }
 

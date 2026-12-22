@@ -70,7 +70,7 @@ int main(int argc,char **argv) {
   assert(!deserializeJson(doc,R"json({"stop":"900063104","station":"Steglitz","line":"170","direction":"S+U Rathaus Steglitz","label":"Rathaus","red":3,"green":9})json"));
   assert(readSelection(doc.as<JsonObjectConst>(),custom));
   custom.apply(0);
-  assert(arcSeconds[0]==540 && arcSeconds[1]==600);
+  assert(arcSeconds(0)==540 && arcSeconds(1)==360);
   assert(colour(180,false,curves[0])==0xf800 && colour(540,false,curves[0])==0x07e0);
   selections[0]=custom;
   doc["green"]=3;

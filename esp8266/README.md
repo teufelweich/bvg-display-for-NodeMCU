@@ -60,7 +60,7 @@ The upper and lower arcs show only the next running bus in each direction.
 After a departure the new countdown appears immediately and its arc expands
 from the centre over 780 ms. The mock demonstrates this on the 170 about
 19 seconds after reset and on the 181 about 112 seconds after reset.
-They fill symmetrically to 176° at each configured green time (ten minutes in the demo). At zero the tips
+They fill symmetrically to 176° at each configured green time (six minutes in the demo). At zero the tips
 meet in a grey dot that anchors the refill. With no bus, only the dark
 grey track remains. Configure outer radius, thickness
 and angular gap in `board/arcs.h`. TFT_eSPI uses inclusive radii,
@@ -70,8 +70,7 @@ and Barlow Semi Condensed (license in tools/fonts/OFL.txt). The generated
 header is included so normal PlatformIO builds need no font tools.
 Colour uses exact seconds independently of the minute display. The wizard
 spaces deep orange, orange and yellow evenly between each pair of red and green times.
-RGB565 rounding means adjacent seconds can share a colour. Scheduled times
-fill gaps in live predictions. Alt indicates stale cached data.
+RGB565 rounding means adjacent seconds can share a colour. Scheduled numbers mix 60% white into the countdown colour. Live numbers and arcs retain full colour. Alt indicates stale cached data.
 WLAN aus indicates a lost connection. Expired entries are removed locally.
 
 ### Weather
@@ -109,7 +108,9 @@ are excluded. The board does not verify diversions trip by trip.
 
 Each distinct stop starts with BVG. Success keeps the current provider for
 the next 120-second poll. Request or parsing errors alternate providers
-after 5 to 160 seconds. A shared stop needs one request for both directions.
+after 5 to 160 seconds. The most overdue request runs first. Two custom
+directions at one stop share a request. The default routes use separate
+downstream stop filters.
 Custom selections match the chosen bus line and destination exactly. The parser expects the
 departures array first. TLS uses ISRG Root X2 and X1 from the Windows trust
 store. Recheck chains if both endpoints fail. NTP must sync before fetching.
@@ -120,6 +121,9 @@ Build live first to install ArduinoJson. On a host with a C++17 compiler run
 `c++ -std=c++17 -I.pio/libdeps/live/ArduinoJson/src tests/board.cpp -o board-test`
 and run the resulting executable. Optional arguments are paths to raw JSON
 departures responses containing at least two matching buses per direction.
+Build `tests/weather.cpp` and `tests/preview.cpp` with the same flags.
+Run the preview with the argument `seconds` to check unit alignment during
+the countdown. Run `node tests/wizard.cjs` to check WiFi selection.
 
 On hardware check curved edges, umlaut, countdown transitions and WiFi recovery.
 Watch free heap at 9600 baud over repeated polls. HTTPS runs synchronously

@@ -27,13 +27,23 @@ static const char *queryStop(const char *id,const char *direction=nullptr) {
 struct Reader {
   WiFiClient &stream;
   uint32_t start;
+  // Only one HTTP request runs at a time. Keep this off the TLS stack.
+  inline static uint8_t bytes[128];
+  int pos=0, end=0;
   int read() {
-    if (millis()-start>12000) return -1;
-    while (!stream.available()) {
-      if (!stream.connected() || millis()-start>12000) return -1;
+    if (pos<end) return bytes[pos++];
+    while (millis()-start<=12000) {
+      int available=stream.available();
+      if (available>0) {
+        end=stream.read(bytes,min(available,int(sizeof(bytes))));
+        if (end<=0) return -1;
+        pos=1;
+        return bytes[0];
+      }
+      if (!stream.connected()) return -1;
       delay(1);
     }
-    return stream.read();
+    return -1;
   }
   size_t readBytes(char *dst,size_t n) {
     size_t i=0;
@@ -56,12 +66,14 @@ static bool getData(const char *host,const char *path,Parse parse) {
   http.setTimeout(12000);
   if (!http.begin(tls,host,443,path,true)) return false;
   int status=http.GET();
-  Serial.printf("HTTP headers %d heap=%u\n",status,ESP.getFreeHeap());
-  Reader reader{http.getStream(),millis()};
-  bool ok=status==200 && parse(reader);
-  if (status<0) Serial.printf("TLS error code=%d\n",tls.getLastSSLError());
+  bool ok=false;
+  if (status==200) {
+    Reader reader{http.getStream(),millis()};
+    ok=parse(reader);
+  }
+  if (status<0) Serial.printf_P(PSTR("TLS error code=%d\n"),tls.getLastSSLError());
   http.end();
-  Serial.printf("%s HTTP %d parsed=%d heap=%u\n",host,status,ok,ESP.getFreeHeap());
+  Serial.printf_P(PSTR("%s HTTP %d parsed=%d heap=%u\n"),host,status,ok,ESP.getFreeHeap());
   return ok;
 }
 
@@ -120,13 +132,13 @@ static void pollStation(int index,bool shared) {
     if ((activeMask&1) && !weather::lat) weather::locate(item["stop"]["location"]);
     acceptBus(item,candidate,time(nullptr),activeMask,destinationFiltered);
   })) {
+    const time_t now=time(nullptr);
     for (int row=0; row<2; ++row) {
       if (!(activeMask & (1u<<row))) continue;
       memcpy(board.rows[row],candidate.rows[row],sizeof(board.rows[row]));
       for (int col=0; col<2; ++col) {
-        time_t now=time(nullptr);
         Bus bus=board.next(row,col,now);
-        if (bus.at) Serial.printf("Row %d in %ld s (%s)\n",row+1,long(bus.at-now),bus.live?"prediction":"schedule");
+        if (bus.at) Serial.printf_P(PSTR("Row %d in %ld s (%s)\n"),row+1,long(bus.at-now),bus.live?"prediction":"schedule");
       }
     }
     p.received=true;

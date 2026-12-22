@@ -15,7 +15,7 @@ A personal Berlin bus departure board for a LOLIN NodeMCU V3 and a 1.28-inch GC9
 
 S Priesterweg is an intermediate stop. The firmware recognises selected 170 destinations beyond it, including Baumschulenstr./Fähre and U Blaschkoallee. It excludes Rathaus Steglitz services. It does not check individual trips for diversions.
 
-**Project status** — The display test, offline demo and setup access point have run on the ESP8266. The parser has passed tests with captured BVG and VBB responses. End-to-end setup and long-running live operation still need verification on the device.
+**Project status** — The display test, offline demo, setup wizard, live BVG departures and weather have run on the ESP8266. Long-term reliability still needs testing.
 
 ## Reading the display
 
@@ -26,9 +26,9 @@ Weather data comes from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](
 The large number counts down to the next bus. **„nächster in“** shows how long from now until the following bus. In the preview, the 181 leaves in 4 minutes and the following 181 in 24 minutes. Missing departures appear as dashes.
 
 - Both countdowns switch to seconds below one minute. Predictions already include delays. Cancelled buses are skipped.
-- Colours indicate walking urgency without subtracting walking time. They change continuously from green at 6 minutes or more through yellow at 5, orange at 4 and deep orange at 3 to red at 2 minutes or less.
-- Each arc represents the first bus in its half. In live mode the arc is full at the configured green time. The offline demo uses 10 minutes. The arc shrinks towards a grey dot at zero, then expands to the next bus’s remaining time.
-- A red dot marks a live prediction and a grey dot marks a scheduled time. `Alt` marks stale data. `WLAN aus` indicates a lost WiFi connection.
+- Colours indicate walking urgency without subtracting walking time. The default gradient goes from green at 6 minutes or more through yellow at 5, orange at 4 and deep orange at 3 to red at 2 minutes or less. The wizard lets you set the green and red times for each half.
+- Each arc represents the first bus in its half. The arc stays full at or above the configured green time and shrinks below it. The arc shrinks towards a grey dot at zero, then expands to the next bus’s remaining time.
+- Live predictions use full colour. Scheduled countdown numbers have a lighter tint. `Alt` marks stale data. `WLAN aus` indicates a lost WiFi connection.
 
 ## Hardware and wiring
 

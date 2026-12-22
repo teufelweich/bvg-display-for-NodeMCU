@@ -6,7 +6,7 @@
 
 struct Curve { int seconds[5] = {120,180,240,300,360}; };
 static Curve curves[2];
-static int arcSeconds[2]={600,600};
+inline int arcSeconds(int row) { return curves[row].seconds[4]; }
 constexpr uint16_t grey = 0x8410;
 inline uint16_t colour(int seconds, bool cancelled, const Curve &curve) {
   constexpr uint16_t rgb[] = {0xf800,0xfa20,0xfd20,0xffe0,0x07e0};
@@ -50,7 +50,6 @@ struct Selection {
   // Empty line selects the original Berlin route group for this half.
   void apply(int row) const {
     for (int i=0;i<5;++i) curves[row].seconds[i]=red*60+(green-red)*15*i;
-    arcSeconds[row]=green*60;
   }
 };
 static Selection selections[2];

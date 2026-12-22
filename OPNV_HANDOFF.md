@@ -258,7 +258,7 @@ List nearby SSIDs by signal strength, with refresh and manual entry for hidden n
 Proceed to station selection once DHCP succeeds. Sync time in the background,
 requiring a valid clock for HTTPS and allowing the presets to be saved while waiting.
 Each half uses its own red and green minutes. Green sets the full arc
-duration. Space intermediate colour anchors evenly. The demo retains 600 s.
+duration. Space intermediate colour anchors evenly. Use the green threshold for the demo too. Blend scheduled numbers with 60% white and keep live numbers fully coloured.
 RST restarts. Hold FLASH after boot, releasing at 5 s for setup or 12 s
 to erase settings. Never require holding GPIO0 low during power-up.
 
