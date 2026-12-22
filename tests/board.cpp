@@ -9,6 +9,43 @@ struct Input {
 };
 
 int main(int argc,char **argv) {
+  auto accepts=[](const char *json) {
+    Input src{tmpfile()};
+    assert(src.file);
+    fputs(json,src.file);
+    rewind(src.file);
+    bool ok=visitFeed(src,false,[](JsonObjectConst){});
+    fclose(src.file);
+    return ok;
+  };
+  assert(accepts(R"({"departures":[ ]})"));
+  assert(accepts(R"({ "departures" : [ {} ] })"));
+  assert(!accepts(R"({"departures":[)"));
+  assert(!accepts(R"({"departures":[{},]})"));
+  assert(!accepts(R"({"departures":[null]})"));
+  // A delayed 170 can still be coming after its scheduled departure.
+  // Keep the following bus in view and advance only after the prediction.
+  Input delayed{tmpfile()};
+  assert(delayed.file);
+  fputs(R"({"departures":[
+    {"line":{"product":"bus","name":"170"},"plannedWhen":"2026-12-22T13:24:00+01:00","delay":0},
+    {"line":{"product":"bus","name":"170"},"plannedWhen":"2026-12-22T13:14:00+01:00","when":"2026-12-22T13:21:00+01:00","delay":420}
+  ]})",delayed.file);
+  rewind(delayed.file);
+  Board east;
+  const auto predicted=timestamp("2026-12-22T13:21:00+01:00");
+  assert(visitFeed(delayed,false,[&](JsonObjectConst item){
+    acceptBus(item,east,predicted-120,2,true);
+  }));
+  fclose(delayed.file);
+  assert(east.next(1,0,predicted).at==predicted);
+  assert(east.next(1,1,predicted).at==predicted+180);
+  assert(east.next(1,0,predicted+1).at==predicted+180);
+  assert(east.refreshInterval(1,predicted-120,15000)==120000);
+  assert(east.refreshInterval(2,predicted-120,15000)==100000);
+  assert(east.refreshInterval(3,predicted-90,15000)==70000);
+  assert(east.refreshInterval(2,predicted-20,15000)==60000);
+  assert(east.refreshInterval(2,predicted+1,15000)==120000);
   for (auto &curve:curves) {
     int t[]={0,120,150,180,210,240,270,300,330,360,600};
     int c[]={0xf800,0xf800,0xf920,0xfa20,0xfba0,0xfd20,0xfe80,0xffe0,0x87e0,0x07e0,0x07e0};
@@ -90,12 +127,17 @@ int main(int argc,char **argv) {
   settings.rows[1].green=12;
   assert(settings.check!=settings.checksum());
   for(int i=1;i<argc;++i) {
+    bool night=!strcmp(argv[i],"--night");
+    if (night) { ++i; assert(i<argc); }
     Input input{fopen(argv[i],"rb")};
     Board captured;
     assert(input.file && parseFeed(input,captured,1));
     fclose(input.file);
-    assert(captured.rows[0][1].at && captured.rows[1][1].at);
-    printf("%s: two per direction\n",argv[i]);
+    if (night) {
+      assert(captured.rows[0][1].at && captured.rows[0][1].line==N81);
+      assert(!captured.rows[1][0].at);
+    } else assert(captured.rows[0][1].at && captured.rows[1][1].at);
+    printf("%s: %s\n",argv[i],night?"N81 only":"two per direction");
   }
   puts("Board tests passed");
 }

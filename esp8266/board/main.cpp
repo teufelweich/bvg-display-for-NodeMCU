@@ -20,6 +20,22 @@ const char *lines[]={"181","N81","170"};
 #ifndef MOCK_BOARD
 #include "network.h"
 #include "setup_portal.h"
+#ifndef HEADLESS_BOARD
+// Log only changed minute values, including local rollovers between polls.
+// Zero means the seconds countdown is visible. -1 means no departure.
+static void reportMinutes(time_t now) {
+  static int previous[4]={-2,-2,-2,-2};
+  bool changed=false;
+  for (int i=0;i<4;++i) {
+    const time_t at=board.next(i/2,i%2,now).at;
+    const int value=at?int((at-now)/60):-1;
+    changed |= previous[i]!=value;
+    previous[i]=value;
+  }
+  if (changed)
+    Serial.printf_P(PSTR("Minutes %d %d %d %d\n"),previous[0],previous[1],previous[2],previous[3]);
+}
+#endif
 #endif
 void setup() {
   Serial.begin(9600);
@@ -106,6 +122,7 @@ void loop() {
   }
 #ifndef HEADLESS_BOARD
   render(now,state);
+  reportMinutes(now);
 #endif
   static const char *lastState=nullptr;
   if (lastState!=state || tick%30==0) {

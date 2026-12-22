@@ -106,8 +106,9 @@ Trip stopovers confirmed S Priesterweg (900058102) after the origin on sampled
 170 trips to Baumschulenstr./Fähre and U Blaschkoallee. Unknown short turns
 are excluded. The board does not verify diversions trip by trip.
 
-Each distinct stop starts with BVG. Success keeps the current provider for
-the next 120-second poll. Request or parsing errors alternate providers
+Each feed starts with BVG. Successful requests normally start 120 seconds
+apart. For a nearby departure the next request targets 35 seconds before
+departure, with at least 60 seconds between starts. Request or parsing errors alternate providers
 after 5 to 160 seconds. The most overdue request runs first. Two custom
 directions at one stop share a request. The default routes use separate
 downstream stop filters.
@@ -121,6 +122,7 @@ Build live first to install ArduinoJson. On a host with a C++17 compiler run
 `c++ -std=c++17 -I.pio/libdeps/live/ArduinoJson/src tests/board.cpp -o board-test`
 and run the resulting executable. Optional arguments are paths to raw JSON
 departures responses containing at least two matching buses per direction.
+Use `--night` before an N81-only fixture to test the overnight service.
 Build `tests/weather.cpp` and `tests/preview.cpp` with the same flags.
 Run the preview with the argument `seconds` to check unit alignment during
 the countdown. Run `node tests/wizard.cjs` to check WiFi selection.
@@ -128,3 +130,8 @@ the countdown. Run `node tests/wizard.cjs` to check WiFi selection.
 On hardware check curved edges, umlaut, countdown transitions and WiFi recovery.
 Watch free heap at 9600 baud over repeated polls. HTTPS runs synchronously
 and may delay a redraw. The next frame recomputes from absolute time.
+The serial log prints `Minutes` when a displayed minute value changes.
+The four numbers are upper next, upper following, lower next and lower
+following. Zero means the seconds countdown is visible. A missing bus
+is logged as -1. Compare these values with the website at the same time,
+allowing for its brief “Jetzt” display after a bus is due.

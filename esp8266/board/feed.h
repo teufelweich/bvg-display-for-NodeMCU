@@ -15,6 +15,23 @@ inline Bus decode(JsonObjectConst item) {
   return {expected?expected:(plan?plan+delay:0),delay,r,false,live};
 }
 
+// Put back the opening brace after distinguishing an object from an empty
+// array. This also works with streams that have no peek() or seek().
+template<class Input> struct FeedObject {
+  Input &input;
+  bool first=true;
+  int read() {
+    if (!first) return input.read();
+    first=false;
+    return '{';
+  }
+  size_t readBytes(char *dst,size_t n) {
+    if (!first || !n) return input.readBytes(dst,n);
+    *dst=char(read());
+    return 1+input.readBytes(dst+1,n-1);
+  }
+};
+
 // Parse one object at a time. Never commit a partial network response.
 template<class Input,class Visitor>
 bool visitFeed(Input &input,bool stations,Visitor visit) {
@@ -39,14 +56,18 @@ bool visitFeed(Input &input,bool stations,Visitor visit) {
     return c;
   };
   if (!stations) {
-    if (token()!='{') return false;
-    for (const char *p="\"departures\""; *p; ++p)
+    if (token()!='{' || token()!='"') return false;
+    for (const char *p="departures\""; *p; ++p)
       if (input.read()!=*p) return false;
     if (token()!=':') return false;
   }
   if (token()!='[') return false;
   for (int i=0;i<64;i++) {
-    if (deserializeJson(doc,input,DeserializationOption::Filter(filter))) return false;
+    int next=token();
+    if (next==']') return i==0;
+    if (next!='{') return false;
+    FeedObject<Input> object{input};
+    if (deserializeJson(doc,object,DeserializationOption::Filter(filter))) return false;
     visit(doc.as<JsonObjectConst>());
     int sep=token();
     if (sep==']') return true;

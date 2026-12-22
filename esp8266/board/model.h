@@ -97,4 +97,19 @@ struct Board {
       if (bus.at && bus.at>=now && index--==0) return bus;
     return {};
   }
+
+  // Normally poll every two minutes. Aim for one fresh estimate 35 s
+  // before departure, leaving room for a slow response. Never accelerate
+  // a successful poll beyond one request per minute for the same feed.
+  uint32_t refreshInterval(unsigned mask,time_t now,uint32_t elapsedMs) const {
+    uint32_t interval=120000;
+    for (int row=0; row<2; ++row) {
+      if (!(mask & (1u<<row))) continue;
+      const Bus bus=next(row,0,now);
+      if (!bus.at || bus.at-now>155) continue;
+      const int32_t target=int32_t(elapsedMs)+(int32_t(bus.at-now)-35)*1000;
+      if (target<int32_t(interval)) interval=target<60000?60000:target;
+    }
+    return interval;
+  }
 };

@@ -94,7 +94,7 @@ Keep FLASH released during power-up and reset. Holding it during startup selects
 
 If several serial devices are connected, run `pio device list` and identify the CH340G. For example, append `--upload-port COM9` to an upload command and `-p COM9` to the monitor command if your board appears on COM9. To compile without flashing, omit `-t upload`.
 
-The board synchronises its clock with NTP and displays Berlin local time. It requests departures over HTTPS every 120 seconds, starting with [BVG transport.rest](https://v6.bvg.transport.rest/) and switching to [VBB transport.rest](https://v6.vbb.transport.rest/) on failure. Countdowns use the local clock between requests. A network request can briefly delay a redraw.
+The board synchronises its clock with NTP and displays Berlin local time. It normally requests departures over HTTPS every 120 seconds, starting with [BVG transport.rest](https://v6.bvg.transport.rest/) and switching to [VBB transport.rest](https://v6.vbb.transport.rest/) on failure. To catch last-minute delays, the board can bring the next poll forward to 35 seconds before departure, keeping successful requests for a feed at least 60 seconds apart. Countdowns use the local clock between requests. A network request can briefly delay a redraw.
 
 ## Customisation and testing
 

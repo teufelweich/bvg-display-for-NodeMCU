@@ -124,6 +124,9 @@ static unsigned activeMask;
 static bool destinationFiltered;
 static void pollStation(int index,bool shared) {
   Poll &p=polls[index];
+  // Measure the interval between starts. Counting from completion added
+  // the full HTTPS latency to every refresh, even on a healthy connection.
+  const uint32_t started=millis();
   activeMask=shared?3:1u<<index;
   candidate=Board{};
   const char *direction=*selections[index].line?nullptr:index?"900058102":"900061101";
@@ -144,7 +147,7 @@ static void pollStation(int index,bool shared) {
     p.received=true;
     p.failures=0;
     p.success=millis();
-    p.due=p.success+120000;
+    p.due=started+board.refreshInterval(activeMask,now,p.success-started);
   } else {
     p.failures=min(p.failures+1,6);
     p.provider=1-p.provider;
