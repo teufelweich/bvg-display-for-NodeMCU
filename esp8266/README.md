@@ -39,17 +39,15 @@ Keep the diagnostic build as the default. Run these from the repository root.
 | Command | Purpose |
 |---|---|
 | `pio run -e mock` | Repeating 400-second scenario with on-time 181 and 170 buses |
-| `pio run -e live` | HTTPS board for Bismarckstr./Bergstr. (900063104) |
+| `pio run -e live` | Configurable HTTPS board with QR-assisted setup |
 
 Routine uploads to this project's ESP8266 are authorized. Verify the target first.
 BLK worked disconnected on the tested board.
-For live service create the ignored file `esp8266/board/secrets.h` locally before
-building. Without it the screen shows WLAN Setup. Keep firmware binaries private.
-
-```cpp
-#define OPNV_SSID "your-network"
-#define OPNV_PASSWORD "your-password"
-```
+For live service follow the [phone setup instructions](../README.md#3-connect-to-live-departures).
+The AP is limited to one client. The setup server binds to 192.168.4.1.
+The first QR contains the temporary network key. The second opens
+http://bvg-display.local/. Only save writes the settings to emulated EEPROM.
+Hold FLASH after boot for 5 seconds to reconfigure or 12 seconds to erase.
 
 The left number shows the next running bus and the right number the following
 one, in whole minutes from now rounded down. Below one minute both countdowns
@@ -62,19 +60,31 @@ The upper and lower arcs show only the next running bus in each direction.
 After a departure the new countdown appears immediately and its arc expands
 from the centre over 780 ms. The mock demonstrates this on the 170 about
 19 seconds after reset and on the 181 about 112 seconds after reset.
-They fill symmetrically to 176° at ten minutes and above. At zero the tips
+They fill symmetrically to 176° at each configured green time (ten minutes in the demo). At zero the tips
 meet in a grey dot that anchors the refill. With no bus, only the dark
-grey track remains. Configure outer radius, thickness,
-duration and angular gap in `board/arcs.h`. TFT_eSPI uses inclusive radii,
+grey track remains. Configure outer radius, thickness
+and angular gap in `board/arcs.h`. TFT_eSPI uses inclusive radii,
 so the seven-pixel stroke covers radii 111 through 117, with 110 as the inner boundary.
 The antialiased glyphs are generated with `python tools/font.py` using Pillow
 and Barlow Semi Condensed (license in tools/fonts/OFL.txt). The generated
 header is included so normal PlatformIO builds need no font tools.
-Colour uses exact seconds independently of the minute display. Edit the two
-curves in `board/model.h` to change the ascending anchor times per direction.
-RGB565 rounding means adjacent seconds can share a colour. Plan marks
-timetable data. Alt indicates stale cached data.
+Colour uses exact seconds independently of the minute display. The wizard
+spaces deep orange, orange and yellow evenly between each pair of red and green times.
+RGB565 rounding means adjacent seconds can share a colour. Scheduled times
+fill gaps in live predictions. Alt indicates stale cached data.
 WLAN aus indicates a lost connection. Expired entries are removed locally.
+
+### Weather
+
+The upper departure stop supplies the coordinates, even if the two rows
+use different stations. If no departures provide a location, the board
+requests the stop record directly. [Open-Meteo](https://open-meteo.com/en/docs)
+provides current 2 m temperature, day/night and hourly WMO codes. The board
+chooses the most frequent condition in the next four hourly samples, breaking
+ties in favour of precipitation. It refreshes every 15 minutes, retries after
+5 minutes on failure, and hides samples an hour old. Clear nights use a mean
+lunar cycle to approximate a full moon within one day of full phase.
+See [weather tests](../tests/weather.cpp) and [data attribution](../README.md#reading-the-display).
 
 ### Provider checks on 2026-12-21
 
@@ -97,9 +107,10 @@ Trip stopovers confirmed S Priesterweg (900058102) after the origin on sampled
 170 trips to Baumschulenstr./Fähre and U Blaschkoallee. Unknown short turns
 are excluded. The board does not verify diversions trip by trip.
 
-Set `preferred` in `board/main.cpp` to 0 for BVG or 1 for VBB. Success keeps
-the current provider for the next 120-second poll. Errors or no matching
-service alternate providers after 5 to 160 seconds. The parser expects the
+Each distinct stop starts with BVG. Success keeps the current provider for
+the next 120-second poll. Request or parsing errors alternate providers
+after 5 to 160 seconds. A shared stop needs one request for both directions.
+Custom selections match the chosen bus line and destination exactly. The parser expects the
 departures array first. TLS uses ISRG Root X2 and X1 from the Windows trust
 store. Recheck chains if both endpoints fail. NTP must sync before fetching.
 

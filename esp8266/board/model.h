@@ -5,7 +5,8 @@
 #include <time.h>
 
 struct Curve { int seconds[5] = {120,180,240,300,360}; };
-constexpr Curve curves[2] = {Curve{}, Curve{}};
+static Curve curves[2];
+static int arcSeconds[2]={600,600};
 constexpr uint16_t grey = 0x8410;
 inline uint16_t colour(int seconds, bool cancelled, const Curve &curve) {
   constexpr uint16_t rgb[] = {0xf800,0xfa20,0xfd20,0xffe0,0x07e0};
@@ -39,6 +40,20 @@ inline time_t timestamp(const char *s) {
 }
 
 enum Route : uint8_t { U181, N81, B170, Invalid };
+struct Selection {
+  char stop[13]="900063104";
+  char station[88]="Bismarckstr./Bergstr.";
+  char line[7]="";
+  char direction[112]="";
+  char label[23]="";
+  int red=2,green=6;
+  // Empty line selects the original Berlin route group for this half.
+  void apply(int row) const {
+    for (int i=0;i<5;++i) curves[row].seconds[i]=red*60+(green-red)*15*i;
+    arcSeconds[row]=green*60;
+  }
+};
+static Selection selections[2];
 inline Route route(const char *product,const char *line,const char *dir) {
   if (strcmp(product,"bus")) return Invalid;
   if (strstr(dir,"Walther-Schreiber-Platz")) {
@@ -48,6 +63,7 @@ inline Route route(const char *product,const char *line,const char *dir) {
   // Verified downstream stops for both observed eastbound patterns.
   if (!strcmp(line,"170") && !strstr(dir,"Rathaus Steglitz") &&
       (!strncmp(dir,"Baumschulenstr.",15) || !strncmp(dir,"U Blaschkoallee",15)
+       || !strcmp(dir,"U Ullsteinstr./Ordensmeisterstr.")
        || !strncmp(dir,"S Priesterweg",13))) return B170;
   return Invalid;
 }
@@ -62,10 +78,12 @@ struct Board {
   Bus rows[2][8]{};
   bool any=false;
   void insert(Bus bus) {
+    insert(bus,bus.line==B170);
+  }
+  void insert(Bus bus,int row) {
     if (bus.line==Invalid || !bus.at) return;
     any=true;
     if (bus.cancelled) return; // A cancelled-only response supersedes cached trips.
-    int row=bus.line==B170;
     for (auto &slot:rows[row]) {
       if (!slot.at || bus.at<slot.at) {
         Bus tmp=slot;

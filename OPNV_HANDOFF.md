@@ -176,13 +176,17 @@ Visual inspiration: traditional Berlin BVG departure boards.
 
 - Black background
 - BVG yellow line badges with black numbers, countdown arcs and a horizontal divider
+- Place both destination labels beside the centre divider, below the upper countdowns and above the lower ones.
 - Antialiased typography with explicit units. Below 60 seconds, count down
   from 59 s through 0 s for both buses in both sections.
 - Use tabular digits at every size and reserve two places for seconds to keep units fixed.
 - Yellow destination labels
 - Large colour-coded departure numbers
 - Smaller following departure numbers
-- Current time at the top
+- Current local time at the bottom
+- Show the upper stop's Open-Meteo temperature in whole degrees Celsius and the most frequent
+  condition of the next four hourly forecasts at the top. Prioritise
+  precipitation in ties. Use a moon for clear nights.
 - Two fixed departure sections
 - German labels
 - High readability from a distance
@@ -207,7 +211,7 @@ thickness and 176° maximum span. Leave gaps at 3 and 9 o'clock.
 Use rounded, antialiased ends and a #202020 track. Keep radius,
 thickness, gap and duration configurable.
 
-Each second, calculate span = 176° × clamp(remaining seconds / 600, 0, 1)
+Each second, calculate span = 176° × clamp(remaining seconds / green seconds, 0, 1)
 for each primary bus. Draw from centre angle minus half the span to
 centre angle plus half the span. Use the same uniform colour as the
 primary countdown. Respect increases in predicted time immediately.
@@ -242,13 +246,26 @@ Update only changed display regions where practical.
 - Keep WiFi credentials out of Git
 - Never print passwords to serial output
 
-## 10. Future features
+## 10. Phone setup
+
+The live build starts an access point on first boot. Show the WiFi QR until
+a client joins, then switch to http://bvg-display.local/ and show the fallback
+192.168.4.1 address. Restore the WiFi QR when the client disconnects.
+Use a four-step local wizard for WiFi, two independent bus selections and
+review. Allow the same stop twice. Preserve the Steglitz presets. Save only
+after confirmation and stop setup on restart or after 15 idle minutes.
+List nearby SSIDs by signal strength, with refresh and manual entry for hidden networks.
+Proceed to station selection once DHCP succeeds. Sync time in the background,
+requiring a valid clock for HTTPS and allowing the presets to be saved while waiting.
+Each half uses its own red and green minutes. Green sets the full arc
+duration. Space intermediate colour anchors evenly. The demo retains 600 s.
+RST restarts. Hold FLASH after boot, releasing at 5 s for setup or 12 s
+to erase settings. Never require holding GPIO0 low during power-up.
+
+### Future features
 
 These are optional and should follow a working core display.
 
-- Local web configuration interface
-- WiFi configuration without recompilation
-- Configurable stations and directions
 - Configurable refresh interval
 - Automatic nighttime brightness adjustment
 - OTA firmware updates

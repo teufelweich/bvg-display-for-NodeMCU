@@ -12,7 +12,7 @@ with Path("esp8266/board/glyphs.h").open("w", encoding="ascii") as out:
         height=size
         digit_width=max(round(font.getlength(d)/4) for d in "0123456789")
         for code in range(32,128):
-            c="ä" if code==127 else chr(code)
+            c={127:"ä",126:"°"}.get(code,chr(code))
             if size>19 and c not in " 0123456789-<":
                 offsets.append(len(data))
                 continue
@@ -21,7 +21,8 @@ with Path("esp8266/board/glyphs.h").open("w", encoding="ascii") as out:
             w=digit_width if tabular else round(font.getlength(c)/4)
             x0=round((4*w-font.getlength(c))/2) if tabular else 0
             im=Image.new("L",(4*w,height*4))
-            ImageDraw.Draw(im).text((x0,round(size*3.1)),c,font=font,fill=255,anchor="ls")
+            baseline=round(size*3.1)+(8 if code==126 else 0)
+            ImageDraw.Draw(im).text((x0,baseline),c,font=font,fill=255,anchor="ls")
             im=im.resize((w,height),Image.Resampling.LANCZOS)
             for x in range(w):
                 for y in range(0,height,2):

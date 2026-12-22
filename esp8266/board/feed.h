@@ -16,30 +16,68 @@ inline Bus decode(JsonObjectConst item) {
 }
 
 // Parse one object at a time. Never commit a partial network response.
-template<class Input>
-bool parseFeed(Input &input, Board &out,time_t now) {
+template<class Input,class Visitor>
+bool visitFeed(Input &input,bool stations,Visitor visit) {
   static StaticJsonDocument<512> filter;
-  for (auto key: {"plannedWhen","when","delay","cancelled","direction","prognosisType"})
-    filter[key]=true;
-  filter["line"]["name"]=true;
-  filter["line"]["product"]=true;
+  filter.clear();
+  if (stations) {
+    filter["id"]=true;
+    filter["name"]=true;
+    filter["products"]["bus"]=true;
+  } else {
+    for (auto key: {"plannedWhen","when","delay","cancelled","direction","prognosisType"})
+      filter[key]=true;
+    filter["line"]["name"]=true;
+    filter["line"]["product"]=true;
+    filter["stop"]["location"]["latitude"]=true;
+    filter["stop"]["location"]["longitude"]=true;
+  }
   static StaticJsonDocument<1024> doc;
   auto token=[&]() {
     int c;
     do { c=input.read(); } while (c==' ' || c=='\r' || c=='\n' || c=='\t');
     return c;
   };
-  if (token()!='{') return false;
-  for (const char *p="\"departures\""; *p; ++p)
-    if (input.read()!=*p) return false;
-  if (token()!=':' || token()!='[') return false;
+  if (!stations) {
+    if (token()!='{') return false;
+    for (const char *p="\"departures\""; *p; ++p)
+      if (input.read()!=*p) return false;
+    if (token()!=':') return false;
+  }
+  if (token()!='[') return false;
   for (int i=0;i<64;i++) {
     if (deserializeJson(doc,input,DeserializationOption::Filter(filter))) return false;
-    Bus bus=decode(doc.as<JsonObjectConst>());
-    if (bus.at>=now) out.insert(bus);
+    visit(doc.as<JsonObjectConst>());
     int sep=token();
-    if (sep==']') return out.any;
+    if (sep==']') return true;
     if (sep!=',') return false;
   }
   return false;
+}
+
+inline void acceptBus(JsonObjectConst item, Board &out,time_t now,unsigned mask,bool destinationFiltered=false) {
+  if (strcmp(item["line"]["product"]|"","bus")) return;
+  Bus bus=decode(item);
+  if (!bus.at || bus.at<now) return;
+  for (int row=0; row<2; ++row) {
+    if (!(mask & (1u<<row))) continue;
+    const Selection &s=selections[row];
+    Bus match=bus;
+    if (*s.line) {
+      if (strcmp(s.line,item["line"]["name"]|"") || strcmp(s.direction,item["direction"]|"")) continue;
+      match.line=row?B170:U181;
+    } else if (destinationFiltered) {
+      const char *line=item["line"]["name"]|"";
+      if (row && !strcmp(line,"170")) match.line=B170;
+      else if (!row && !strcmp(line,"181")) match.line=U181;
+      else if (!row && !strcmp(line,"N81")) match.line=N81;
+      else continue;
+    } else if (bus.line==Invalid || (bus.line==B170)!=row) continue;
+    out.insert(match,row);
+  }
+}
+
+template<class Input>
+bool parseFeed(Input &input,Board &out,time_t now) {
+  return visitFeed(input,false,[&](JsonObjectConst item){acceptBus(item,out,now,3);}) && out.any;
 }

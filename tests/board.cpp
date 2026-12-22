@@ -1,5 +1,6 @@
 #include <assert.h>
 #include "../esp8266/board/feed.h"
+#include "../esp8266/board/settings.h"
 
 struct Input {
   FILE *file;
@@ -26,6 +27,7 @@ int main(int argc,char **argv) {
   assert(route("bus","181","Britz, Kielingerstr.")==Invalid);
   assert(route("bus","170","S+U Rathaus Steglitz")==Invalid);
   assert(route("bus","170","U Blaschkoallee via U Ullsteinstr.")==B170);
+  assert(route("bus","170","U Ullsteinstr./Ordensmeisterstr.")==B170);
   assert(route("tram","170","S Priesterweg")==Invalid);
   StaticJsonDocument<1024> doc;
   doc["plannedWhen"]="2026-12-21T22:32:00+01:00";
@@ -64,6 +66,29 @@ int main(int argc,char **argv) {
   assert(sample.rows[1][0].at==plan+60 && sample.rows[1][0].live);
   assert(sample.rows[1][1].at==plan+600 && !sample.rows[1][1].live);
   fclose(sim.file);
+  Selection custom;
+  assert(!deserializeJson(doc,R"json({"stop":"900063104","station":"Steglitz","line":"170","direction":"S+U Rathaus Steglitz","label":"Rathaus","red":3,"green":9})json"));
+  assert(readSelection(doc.as<JsonObjectConst>(),custom));
+  custom.apply(0);
+  assert(arcSeconds[0]==540 && arcSeconds[1]==600);
+  assert(colour(180,false,curves[0])==0xf800 && colour(540,false,curves[0])==0x07e0);
+  selections[0]=custom;
+  doc["green"]=3;
+  assert(!readSelection(doc.as<JsonObjectConst>(),custom));
+  Input routes{tmpfile()};
+  fputs(fixture,routes.file);
+  rewind(routes.file);
+  Board both;
+  assert(parseFeed(routes,both,plan));
+  assert(both.rows[0][0].at==plan && both.rows[1][0].at==plan+60);
+  assert(!both.rows[0][1].at);
+  fclose(routes.file);
+  selections[0]=Selection{};
+  Settings settings;
+  settings.check=settings.checksum();
+  assert(settings.check==settings.checksum());
+  settings.rows[1].green=12;
+  assert(settings.check!=settings.checksum());
   for(int i=1;i<argc;++i) {
     Input input{fopen(argv[i],"rb")};
     Board captured;

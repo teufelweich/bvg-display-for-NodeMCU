@@ -86,6 +86,7 @@ int main(int argc,char **){
   for (auto &row:board.rows) for (auto &bus:row)
     if (bus.at) assert(!bus.delay && !bus.cancelled);
   frame();
+  weather::current={weather::Partial,14,now};
   render(now,"Demo");
   if (argc>1) {
     render(now+92,"Demo");

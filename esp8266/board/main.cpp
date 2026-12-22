@@ -9,14 +9,6 @@
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
 #include <TZ.h>
-#include "roots.h"
-#include "feed.h"
-#if __has_include("secrets.h")
-#include "secrets.h"
-#else
-#define OPNV_SSID ""
-#define OPNV_PASSWORD ""
-#endif
 #endif
 
 TFT_eSPI lcd;
@@ -26,70 +18,57 @@ const char *lines[]={"181","N81","170"};
 
 #include "ui.h"
 #ifndef MOCK_BOARD
-constexpr const char *hosts[]={"v6.bvg.transport.rest","v6.vbb.transport.rest"};
-constexpr int preferred=0;
-uint32_t due=0, success=0;
-int provider=preferred, failures=0;
-bool fetch(int source) {
-  static BearSSL::X509List ca(roots);
-  BearSSL::WiFiClientSecure tls;
-  tls.setTrustAnchors(&ca);
-  HTTPClient http;
-  http.useHTTP10(true);
-  http.setTimeout(5000);
-  if (!http.begin(tls,hosts[source],443,
-      "/stops/900063104/departures?duration=120&results=32&bus=true&remarks=false&pretty=false",true))
-    return false;
-  int status=http.GET();
-  static Board candidate;
-  candidate=Board{};
-  struct Reader {
-    WiFiClient &stream;
-    uint32_t start;
-    int read() {
-      if (millis()-start>12000) return -1;
-      while (!stream.available()) {
-        if (!stream.connected() || millis()-start>12000) return -1;
-        delay(1);
-      }
-      return stream.read();
-    }
-    size_t readBytes(char *dst,size_t n) {
-      size_t i=0;
-      for (;i<n;++i) {int c=read(); if(c<0) break; dst[i]=c;}
-      return i;
-    }
-  } reader{http.getStream(),millis()};
-  bool ok=status==200 && parseFeed(reader,candidate,time(nullptr));
-  http.end();
-  Serial.printf("%s HTTP %d parsed=%d heap=%u\n",hosts[source],status,ok,ESP.getFreeHeap());
-  if (ok) board=candidate;
-  return ok;
-}
+#include "network.h"
+#include "setup_portal.h"
 #endif
-
 void setup() {
   Serial.begin(9600);
+#ifndef HEADLESS_BOARD
   lcd.init();
   lcd.setRotation(0);
 
   lcd.fillScreen(TFT_BLACK); frame();
+#endif
 #ifdef MOCK_BOARD
   setenv("TZ","CET-1CEST,M3.5.0,M10.5.0/3",1);
   tzset();
 #else
   WiFi.persistent(false);
+  WiFi.hostname(portal::hostname);
   WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  if (*OPNV_SSID) WiFi.begin(OPNV_SSID,OPNV_PASSWORD);
-  configTime(TZ_Europe_Berlin,"pool.ntp.org","time.cloudflare.com");
+  // Keep the receiver awake for group traffic and avoid HT interoperability issues.
+  bool awake=WiFi.setSleepMode(WIFI_NONE_SLEEP);
+  bool legacy=WiFi.setPhyMode(WIFI_PHY_MODE_11G);
+  Serial.printf("WiFi SDK=%s awake=%d 11g=%d\n",ESP.getSdkVersion(),awake,legacy);
+  pinMode(0,INPUT_PULLUP);
+  portal::load();
+#ifndef HEADLESS_BOARD
+  if (!schedule_recurrent_function_us(blinkDuringPoll,20000))
+    Serial.println("Clock using loop only");
+#endif
+  WiFi.setAutoReconnect(portal::saved);
+  if (portal::saved) {
+    Serial.printf("Starting saved WiFi connection, begin status=%d\n",
+                  WiFi.begin(portal::config.ssid,portal::config.password));
+  }
+  else {
+    WiFi.disconnect(false,false);
+    portal::begin();
+  }
 #endif
 }
 
 void loop() {
+#ifndef MOCK_BOARD
+  if (portal::service() || !portal::saved) { delay(1); return; }
+#endif
   static uint32_t last=UINT32_MAX;
   uint32_t tick=millis()/1000;
-  bool animating=arcs::animate(millis());
+  bool animating=false;
+#ifndef HEADLESS_BOARD
+  animating=arcs::animate(millis());
+  clockPulse(millis());
+#endif
   if (tick==last) {delay(animating?1:10); return;}
   last=tick;
 #ifdef MOCK_BOARD
@@ -97,6 +76,7 @@ void loop() {
   // Show the first refill shortly after boot.
   time_t now=start+(tick+134)%400;
   if (!board.any) loadDemo(board,start);
+  weather::current={weather::Partial,14,now};
   render(now,"Demo");
   if (tick%5==0) Serial.printf("OPNV mock uptime=%lu s heap=%u\n",
                               (unsigned long)tick,ESP.getFreeHeap());
@@ -104,21 +84,41 @@ void loop() {
   time_t now=time(nullptr);
   if (now<1700000000) now=0;
   bool online=WiFi.isConnected();
-  if (!online && *OPNV_SSID && tick && tick%30==0) WiFi.reconnect();
-  const char *state=!*OPNV_SSID?"WLAN Setup":!online?"WLAN aus":!now?"NTP":
-      !board.any?(failures?"API Fehler":"Laden"):
-      (failures || millis()-success>150000)?"Alt":(provider?"VBB":"BVG");
-  render(now,state);
-  if (online && now && int32_t(millis()-due)>=0 && !arcs::animate(millis())) {
-    if (fetch(provider)) {
-      failures=0;
-      success=millis();
-      due=success+120000;
-    } else {
-      failures=min(failures+1,6);
-      provider=1-provider;
-      due=millis()+(5000UL<<(failures-1));
+  // The SDK handles link reconnection. Calling reconnect while DHCP is
+  // pending drops the association and restarts address negotiation.
+  bool shared=*selections[0].line && *selections[1].line &&
+              !strcmp(selections[0].stop,selections[1].stop);
+  const char *state=!online?"WLAN aus":!now?"NTP":polls[0].provider?"VBB":"BVG";
+  int pending=-1;
+  for (int i=0;i<(shared?1:2);++i) {
+    auto &p=polls[i];
+    if (online && now) {
+      if (!p.received) state=p.failures?"API Fehler":"Laden";
+      else if (p.failures || millis()-p.success>150000) state="Alt";
+      if (pending<0 && int32_t(millis()-p.due)>=0) pending=i;
     }
+  }
+#ifndef HEADLESS_BOARD
+  render(now,state);
+#endif
+  static const char *lastState=nullptr;
+  if (lastState!=state || tick%30==0) {
+    Serial.printf("Live %lu s: %s, heap=%u\n",(unsigned long)tick,state,ESP.getFreeHeap());
+    lastState=state;
+  }
+  if (online && now && digitalRead(0)==HIGH && !arcs::animate(millis())) {
+#ifndef HEADLESS_BOARD
+    pollBlinks=0;
+    uint32_t started=millis();
+    polling=true;
+#endif
+    if (pending>=0) pollStation(pending,shared);
+    else weather::poll();
+#ifndef HEADLESS_BOARD
+    polling=false;
+    if (millis()-started>=500)
+      Serial.printf("Poll %lu ms, colon toggles=%u\n",(unsigned long)(millis()-started),pollBlinks);
+#endif
   }
 #endif
 }
